@@ -135,11 +135,27 @@ public struct NaiveStreamingDetokenizer: StreamingDetokenizer {
 
     public mutating func next() -> String? {
         let newSegment = tokenizer.decode(tokens: segmentTokens)
-        let new = newSegment.suffix(newSegment.count - segment.count)
+
+        // Guard against underflow: if the decoder produces a shorter string
+        // (e.g. Unicode normalisation merges code points), treat as no new output.
+        let newCount = newSegment.count
+        let oldCount = segment.count
+        guard newCount > oldCount else {
+            // Nothing new to emit; update segment so state stays consistent.
+            self.segment = newSegment
+            return nil
+        }
+
+        let new = newSegment.suffix(newCount - oldCount)
 
         // if the new segment ends with REPLACEMENT CHARACTER this means
         // that the token didn't produce a complete unicode character
         if new.last == "\u{fffd}" {
+            return nil
+        }
+
+        // Return nil rather than an empty string when there is no new content.
+        if new.isEmpty {
             return nil
         }
 
